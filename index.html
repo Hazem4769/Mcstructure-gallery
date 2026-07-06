@@ -1,0 +1,2031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>Structure Gallery — .mcstructure Viewer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --bg-0:#0f1115;
+    --bg-1:#161922;
+    --bg-2:#1d212c;
+    --bg-3:#252a37;
+    --line:#2c3140;
+    --text-0:#e9ecf3;
+    --text-1:#a7adbd;
+    --text-2:#6b7284;
+    --accent:#8b6cf2;
+    --accent-2:#f2a65a;
+    --danger:#e5636b;
+    --good:#5ec98f;
+    --radius:14px;
+    --mono:'JetBrains Mono',monospace;
+    --sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  }
+  @import url('https://cdnjs.cloudflare.com/ajax/libs/inter-ui/3.19.3/inter.css');
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg-0);color:var(--text-0);font-family:var(--sans);overflow:hidden;}
+  ::-webkit-scrollbar{width:10px;height:10px;}
+  ::-webkit-scrollbar-thumb{background:var(--bg-3);border-radius:8px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+
+  #app{display:flex;flex-direction:column;height:100%;}
+
+  header{
+    display:flex;align-items:center;gap:12px;
+    padding:10px 18px;background:var(--bg-1);border-bottom:1px solid var(--line);
+    flex-shrink:0;flex-wrap:wrap;
+  }
+  .brand{display:flex;align-items:center;gap:10px;margin-right:6px;}
+  .brand .mark{
+    width:28px;height:28px;border-radius:8px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#0f1115;
+    flex-shrink:0;
+  }
+  .brand h1{font-size:14px;font-weight:700;letter-spacing:.2px;margin:0;}
+  .brand span{display:block;font-size:10px;color:var(--text-2);font-family:var(--mono);margin-top:1px;}
+
+  .btn-group{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+  .btn{
+    display:inline-flex;align-items:center;gap:6px;
+    background:var(--bg-2);border:1px solid var(--line);color:var(--text-0);
+    padding:7px 12px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;
+    transition:.15s ease;white-space:nowrap;
+  }
+  .btn:hover{background:var(--bg-3);border-color:#3a4152;}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#0f1115;}
+  .btn.primary:hover{filter:brightness(1.08);}
+  .btn.ghost{background:transparent;border-color:transparent;}
+  .btn.ghost:hover{background:var(--bg-2);}
+  .btn.danger:hover{background:rgba(229,99,107,.15);border-color:var(--danger);color:var(--danger);}
+  .btn.good{background:rgba(94,201,143,.15);border-color:var(--good);color:var(--good);}
+  .btn.good:hover{background:rgba(94,201,143,.25);}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+  .btn svg{width:14px;height:14px;flex-shrink:0;}
+
+  .searchbox{
+    flex:1;min-width:120px;max-width:260px;position:relative;
+  }
+  .searchbox input{
+    width:100%;background:var(--bg-2);border:1px solid var(--line);color:var(--text-0);
+    padding:7px 10px 7px 30px;border-radius:10px;font-size:12px;outline:none;
+  }
+  .searchbox input:focus{border-color:var(--accent);}
+  .searchbox svg{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--text-2);}
+
+  select.sortsel, select.packsel{
+    background:var(--bg-2);border:1px solid var(--line);color:var(--text-0);
+    padding:7px 10px;border-radius:10px;font-size:12px;outline:none;max-width:140px;
+  }
+  .spacer{flex:1;}
+  .count-pill{
+    font-family:var(--mono);font-size:11px;color:var(--text-2);
+    background:var(--bg-2);border:1px solid var(--line);padding:4px 10px;border-radius:20px;
+  }
+
+  .dropdown{position:relative;display:inline-block;}
+  .dropdown-content{
+    display:none;position:absolute;top:100%;left:0;background:var(--bg-2);border:1px solid var(--line);
+    border-radius:10px;padding:4px 0;min-width:150px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.6);
+  }
+  .dropdown-content.show{display:block;}
+  .dropdown-content button{
+    display:block;width:100%;background:transparent;border:none;color:var(--text-0);
+    padding:8px 14px;text-align:left;font-size:12px;cursor:pointer;font-weight:500;
+  }
+  .dropdown-content button:hover{background:var(--bg-3);}
+
+  main{flex:1;overflow:hidden;position:relative;display:flex;flex-direction:column;}
+  #dropzone-hint{
+    position:absolute;inset:0;z-index:50;background:rgba(139,108,242,.08);
+    border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;
+    pointer-events:none;
+  }
+  #dropzone-hint.active{display:flex;}
+  #dropzone-hint span{font-size:20px;font-weight:700;color:var(--accent);background:var(--bg-1);padding:14px 26px;border-radius:12px;}
+
+  #gallery-view{
+    flex:1;overflow-y:auto;padding:18px 22px;
+  }
+  #empty-state{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    height:70%;color:var(--text-2);text-align:center;gap:10px;
+  }
+  #empty-state .mark-lg{
+    width:56px;height:56px;border-radius:16px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));opacity:.25;
+    margin-bottom:6px;
+  }
+  #empty-state h2{color:var(--text-1);font-size:16px;margin:0;}
+  #empty-state p{font-size:13px;max-width:320px;margin:0;}
+
+  #grid{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;
+  }
+  .card{
+    background:var(--bg-1);border:1px solid var(--line);border-radius:var(--radius);
+    overflow:hidden;transition:.15s ease;cursor:default;position:relative;
+  }
+  .card:hover{border-color:var(--accent);}
+  .card.selected{border-color:var(--accent);background:rgba(139,108,242,.08);}
+  .card .thumb{
+    width:100%;aspect-ratio:1/1;background:
+      linear-gradient(45deg,#181b23 25%,transparent 25%),
+      linear-gradient(-45deg,#181b23 25%,transparent 25%),
+      linear-gradient(45deg,transparent 75%,#181b23 75%),
+      linear-gradient(-45deg,transparent 75%,#181b23 75%);
+    background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;
+    background-color:#101319;
+    display:flex;align-items:center;justify-content:center;position:relative;
+  }
+  .card .thumb img{width:100%;height:100%;object-fit:contain;}
+  .card .checkbox-wrap{
+    position:absolute;top:8px;left:8px;z-index:5;
+    background:rgba(15,17,21,.7);border-radius:6px;padding:2px;
+  }
+  .card .checkbox-wrap input[type=checkbox]{
+    width:16px;height:16px;accent-color:var(--accent);cursor:pointer;margin:0;
+  }
+  .card .info{padding:10px 12px;}
+  .card .name{font-size:13px;font-weight:700;margin:0 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .card .meta{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;}
+  .tag{
+    font-family:var(--mono);font-size:10px;color:var(--text-1);
+    background:var(--bg-2);padding:2px 6px;border-radius:6px;border:1px solid var(--line);
+  }
+  .card .actions{display:flex;gap:4px;}
+  .card .actions .btn{flex:1;padding:5px 6px;font-size:10.5px;justify-content:center;}
+
+  #toolbar{
+    flex-shrink:0;background:var(--bg-1);border-top:1px solid var(--line);
+    padding:8px 18px;display:none;align-items:center;gap:14px;flex-wrap:wrap;
+  }
+  #toolbar.show{display:flex;}
+  #toolbar .info{font-size:13px;color:var(--text-1);}
+  #toolbar .btn{font-size:12px;}
+
+  #viewer-overlay{
+    position:fixed;inset:0;background:var(--bg-0);z-index:100;display:none;flex-direction:column;
+  }
+  #viewer-overlay.active{display:flex;}
+  .viewer-top{
+    display:flex;align-items:center;gap:14px;padding:12px 18px;background:var(--bg-1);border-bottom:1px solid var(--line);flex-shrink:0;
+  }
+  .viewer-top h3{margin:0;font-size:14px;font-weight:700;}
+  .viewer-top .meta-line{font-family:var(--mono);font-size:11.5px;color:var(--text-2);}
+  .viewer-body{flex:1;display:flex;overflow:hidden;position:relative;}
+  #viewer-canvas-wrap{flex:1;position:relative;}
+  #viewer-canvas-wrap canvas{display:block;width:100%;height:100%;}
+  .viewer-hint{
+    position:absolute;bottom:14px;left:14px;font-size:11px;color:var(--text-2);
+    background:rgba(22,25,34,.75);padding:6px 10px;border-radius:8px;pointer-events:none;
+  }
+  .side-panel{
+    width:260px;flex-shrink:0;background:var(--bg-1);border-left:1px solid var(--line);
+    padding:14px;overflow-y:auto;
+  }
+  .side-panel h4{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-2);margin:14px 0 8px;}
+  .side-panel h4:first-child{margin-top:0;}
+  .toggle-row{
+    display:flex;align-items:center;justify-content:space-between;padding:5px 0;font-size:12px;color:var(--text-1);
+  }
+  .toggle-row input[type=checkbox]{accent-color:var(--accent);width:14px;height:14px;cursor:pointer;}
+  .toggle-row input[type=color]{width:28px;height:20px;border:none;background:none;cursor:pointer;border-radius:4px;overflow:hidden;padding:0;}
+  .side-panel .btn.full{width:100%;justify-content:center;margin-bottom:6px;}
+  .side-panel .material-list{max-height:200px;overflow-y:auto;font-size:11px;font-family:var(--mono);}
+  .side-panel .material-list .row{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid var(--line);}
+  .side-panel .material-list .row .count{color:var(--text-2);}
+  .side-panel .material-list .row .warning{color:var(--accent-2);margin-left:4px;}
+  .side-panel .material-list .empty{color:var(--text-2);font-size:11px;}
+
+  /* Lighting sliders */
+  .slider-row{
+    display:flex;align-items:center;gap:8px;padding:3px 0;font-size:11px;color:var(--text-1);
+  }
+  .slider-row input[type=range]{
+    flex:1;height:4px;background:var(--bg-3);border-radius:4px;outline:none;accent-color:var(--accent);
+    -webkit-appearance:none;appearance:none;
+  }
+  .slider-row input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:12px;height:12px;border-radius:50%;background:var(--accent);cursor:pointer;
+  }
+  .slider-row .val{
+    min-width:28px;text-align:right;font-family:var(--mono);color:var(--text-2);
+  }
+  .slider-row .lbl{
+    min-width:38px;color:var(--text-2);
+  }
+
+  .modal-backdrop{
+    position:fixed;inset:0;background:rgba(6,7,10,.6);z-index:200;display:none;align-items:center;justify-content:center;
+  }
+  .modal-backdrop.active{display:flex;}
+  .modal{
+    background:var(--bg-1);border:1px solid var(--line);border-radius:16px;width:340px;padding:20px;
+  }
+  .modal h3{margin:0 0 14px;font-size:15px;}
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:11px;color:var(--text-2);margin-bottom:4px;font-weight:600;}
+  .res-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px;}
+  .res-grid button{
+    background:var(--bg-2);border:1px solid var(--line);color:var(--text-1);padding:7px;border-radius:8px;
+    font-size:12px;cursor:pointer;font-weight:600;
+  }
+  .res-grid button.active{border-color:var(--accent);color:var(--accent);background:rgba(139,108,242,.1);}
+  .custom-res{display:flex;align-items:center;gap:6px;}
+  .custom-res input{width:100%;background:var(--bg-2);border:1px solid var(--line);color:var(--text-0);padding:6px 8px;border-radius:6px;font-size:12px;}
+  .modal-actions{display:flex;gap:8px;margin-top:14px;}
+  .modal-actions .btn{flex:1;justify-content:center;}
+  .progress-line{font-size:11px;color:var(--text-2);margin-top:8px;font-family:var(--mono);}
+
+  .toast{
+    position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+    background:var(--bg-3);border:1px solid var(--line);color:var(--text-0);
+    padding:8px 16px;border-radius:10px;font-size:12px;z-index:300;
+    box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:0;transition:.25s ease;pointer-events:none;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(-4px);}
+  .toast.error{border-color:var(--danger);color:var(--danger);}
+
+  input[type=file]{display:none;}
+
+  @media (max-width:700px){
+    header{gap:8px;padding:8px 12px;}
+    .brand .mark{width:24px;height:24px;font-size:12px;}
+    .brand h1{font-size:12px;}
+    .searchbox{min-width:80px;max-width:180px;}
+    .btn{padding:5px 8px;font-size:11px;}
+    #grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));}
+    .side-panel{width:200px;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="brand">
+      <div class="mark">S</div>
+      <div>
+        <h1>Structure Gallery</h1>
+        <span>.mcstructure viewer</span>
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn primary" id="btn-import">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>
+        Import
+      </button>
+      <button class="btn" id="btn-reload" title="Reload page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-9-9m0 0v6m0-6h-6"/></svg>
+        Reload
+      </button>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn" id="btn-load-texturepack" title="Load a Bedrock resource pack (.zip)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span id="texturepack-label">Texture</span>
+      </button>
+      <button class="btn" id="btn-update-thumbs" title="Regenerate thumbnails with current texture pack">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        Update Thumbs
+      </button>
+      <select class="packsel" id="pack-select"><option value="">– none –</option></select>
+    </div>
+
+    <div class="searchbox">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="search-input" placeholder="Search…"/>
+    </div>
+
+    <select class="sortsel" id="sort-select">
+      <option value="date-desc">Newest</option>
+      <option value="date-asc">Oldest</option>
+      <option value="name-asc">A–Z</option>
+      <option value="name-desc">Z–A</option>
+      <option value="blocks-desc">Most blocks</option>
+      <option value="blocks-asc">Fewest</option>
+      <option value="dims-desc">Largest</option>
+    </select>
+
+    <div class="dropdown" id="select-dropdown">
+      <button class="btn" id="btn-select-toggle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg>
+        Select
+      </button>
+      <div class="dropdown-content" id="select-dropdown-menu">
+        <button data-action="all">Select All</button>
+        <button data-action="none">Deselect All</button>
+        <button data-action="invert">Invert Selection</button>
+      </div>
+    </div>
+
+    <div class="spacer"></div>
+    <span class="count-pill" id="count-pill">0</span>
+  </header>
+
+  <main>
+    <div id="dropzone-hint"><span>Drop .mcstructure files anywhere</span></div>
+
+    <div id="gallery-view">
+      <div id="empty-state">
+        <div class="mark-lg"></div>
+        <h2>No structures yet</h2>
+        <p>Drag & drop .mcstructure files here, or click "Import" to build your gallery.</p>
+      </div>
+      <div id="grid" style="display:none;"></div>
+    </div>
+
+    <div id="toolbar">
+      <span class="info" id="selection-info">0 selected</span>
+      <button class="btn danger" id="btn-delete-selected">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/></svg>
+        Delete Selected
+      </button>
+      <button class="btn primary" id="btn-export-selected">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        Export Selected
+      </button>
+      <button class="btn ghost" id="btn-clear-selection">Clear</button>
+    </div>
+  </main>
+
+  <input type="file" id="file-input" multiple accept=".mcstructure"/>
+  <input type="file" id="texturepack-input" accept=".zip"/>
+
+  <!-- VIEWER OVERLAY -->
+  <div id="viewer-overlay">
+    <div class="viewer-top">
+      <button class="btn ghost" id="btn-close-viewer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5m0 0l6-6m-6 6l6 6"/></svg>
+        Back
+      </button>
+      <div>
+        <h3 id="viewer-title">Structure</h3>
+        <div class="meta-line" id="viewer-meta">0×0×0 — 0 blocks</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn" id="btn-reset-cam">Reset camera</button>
+      <button class="btn primary" id="btn-open-export">Save PNG</button>
+    </div>
+    <div class="viewer-body">
+      <div id="viewer-canvas-wrap">
+        <div class="viewer-hint">Drag to rotate · Two-finger drag to pan · Pinch to zoom</div>
+      </div>
+      <div class="side-panel">
+        <h4>Display</h4>
+        <div class="toggle-row"><span>Wireframe</span><input type="checkbox" id="t-wireframe"/></div>
+        <div class="toggle-row"><span>Grid</span><input type="checkbox" id="t-grid" checked/></div>
+        <div class="toggle-row"><span>Axes</span><input type="checkbox" id="t-axes"/></div>
+        <div class="toggle-row"><span>Auto rotate</span><input type="checkbox" id="t-autorotate"/></div>
+        <div class="toggle-row"><span>Shadows</span><input type="checkbox" id="t-shadows" checked/></div>
+        <div class="toggle-row"><span>Transparent bg</span><input type="checkbox" id="t-transparent"/></div>
+        <div class="toggle-row"><span>Background</span><input type="color" id="t-bgcolor" value="#12141b"/></div>
+
+        <h4>Lighting</h4>
+        <div class="slider-row">
+          <span class="lbl">Ambient</span>
+          <input type="range" id="light-ambient" min="0" max="1.5" step="0.01" value="0.65"/>
+          <span class="val" id="light-ambient-val">0.65</span>
+        </div>
+        <div class="slider-row">
+          <span class="lbl">Sun</span>
+          <input type="range" id="light-sun" min="0" max="2.0" step="0.01" value="1.15"/>
+          <span class="val" id="light-sun-val">1.15</span>
+        </div>
+        <div class="slider-row">
+          <span class="lbl">Elevation</span>
+          <input type="range" id="light-elevation" min="5" max="80" step="1" value="35"/>
+          <span class="val" id="light-elevation-val">35°</span>
+        </div>
+        <div class="slider-row">
+          <span class="lbl">Exposure</span>
+          <input type="range" id="light-exposure" min="0.2" max="2.0" step="0.01" value="1.05"/>
+          <span class="val" id="light-exposure-val">1.05</span>
+        </div>
+        <div class="toggle-row">
+          <span>Light color</span>
+          <input type="color" id="light-color" value="#fff3d6"/>
+        </div>
+
+        <h4>Structure info</h4>
+        <div class="meta-line" id="viewer-filesize" style="margin-bottom:4px;"></div>
+        <div class="meta-line" id="viewer-unique" style="margin-bottom:4px;"></div>
+        <div class="meta-line" id="viewer-imported"></div>
+
+        <h4>Material List <button class="btn ghost" id="btn-export-material-list" style="font-size:9px;padding:2px 6px;border-radius:4px;">📋 Export</button></h4>
+        <div id="material-list-container" class="material-list">
+          <div class="empty">(loading…)</div>
+        </div>
+
+        <h4>Actions</h4>
+        <button class="btn full" id="btn-delete-in-viewer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/></svg>
+          Delete structure
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPORT MODAL -->
+  <div class="modal-backdrop" id="export-modal">
+    <div class="modal">
+      <h3>Export PNG</h3>
+      <div class="field">
+        <label>Resolution</label>
+        <div class="res-grid">
+          <button data-w="1920" data-h="1080" class="active">1080p</button>
+          <button data-w="2560" data-h="1440">2K</button>
+          <button data-w="3840" data-h="2160">4K</button>
+          <button data-w="0" data-h="0" id="btn-custom-res">Custom</button>
+        </div>
+        <div class="custom-res" id="custom-res-inputs" style="display:none;">
+          <input type="number" id="custom-w" placeholder="Width" value="1600"/>
+          <span style="color:var(--text-2);">×</span>
+          <input type="number" id="custom-h" placeholder="Height" value="1200"/>
+        </div>
+      </div>
+      <div class="field">
+        <div class="toggle-row" style="padding:0;">
+          <span>Transparent background</span>
+          <input type="checkbox" id="export-transparent"/>
+        </div>
+      </div>
+      <div class="field">
+        <div class="toggle-row" style="padding:0;">
+          <span>Include info footer</span>
+          <input type="checkbox" id="export-footer" checked/>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="btn-cancel-export">Cancel</button>
+        <button class="btn primary" id="btn-do-export">Export</button>
+      </div>
+      <div class="progress-line" id="export-progress"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   UTILITIES
+   ============================================================ */
+function toast(msg, isError){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (isError ? ' error' : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=> el.className='toast', 2600);
+}
+function formatBytes(b){
+  if(b < 1024) return b+' B';
+  if(b < 1024*1024) return (b/1024).toFixed(1)+' KB';
+  return (b/1024/1024).toFixed(2)+' MB';
+}
+function formatDate(ts){
+  const d = new Date(ts);
+  return d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+}
+function uid(){ return 's_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8); }
+
+/* ============================================================
+   NBT PARSER
+   ============================================================ */
+class NBTReader{
+  constructor(buffer){
+    this.view = new DataView(buffer);
+    this.bytes = new Uint8Array(buffer);
+    this.pos = 0;
+  }
+  u8(){ const v = this.view.getUint8(this.pos); this.pos+=1; return v; }
+  i16(){ const v = this.view.getInt16(this.pos,true); this.pos+=2; return v; }
+  i32(){ const v = this.view.getInt32(this.pos,true); this.pos+=4; return v; }
+  f32(){ const v = this.view.getFloat32(this.pos,true); this.pos+=4; return v; }
+  f64(){ const v = this.view.getFloat64(this.pos,true); this.pos+=8; return v; }
+  i64(){
+    const lo = this.view.getUint32(this.pos,true); const hi = this.view.getInt32(this.pos+4,true);
+    this.pos+=8; return hi*4294967296 + lo;
+  }
+  str(){
+    const len = this.view.getUint16(this.pos,true); this.pos+=2;
+    const slice = this.bytes.subarray(this.pos, this.pos+len); this.pos+=len;
+    return new TextDecoder('utf-8').decode(slice);
+  }
+  payload(type){
+    switch(type){
+      case 1: return this.u8();
+      case 2: return this.i16();
+      case 3: return this.i32();
+      case 4: return this.i64();
+      case 5: return this.f32();
+      case 6: return this.f64();
+      case 7: { const len=this.i32(); const arr=this.bytes.subarray(this.pos,this.pos+len); this.pos+=len; return arr; }
+      case 8: return this.str();
+      case 9: {
+        const itemType = this.u8(); const len = this.i32(); const out=[];
+        for(let i=0;i<len;i++) out.push(this.payload(itemType));
+        out.__itemType = itemType;
+        return out;
+      }
+      case 10: {
+        const obj = {};
+        while(true){
+          const t = this.u8();
+          if(t===0) break;
+          const name = this.str();
+          obj[name] = this.payload(t);
+        }
+        return obj;
+      }
+      case 11: { const len=this.i32(); const arr=new Int32Array(len); for(let i=0;i<len;i++) arr[i]=this.i32(); return arr; }
+      case 12: { const len=this.i32(); const arr=[]; for(let i=0;i<len;i++) arr.push(this.i64()); return arr; }
+      default: throw new Error('Unknown NBT tag type '+type);
+    }
+  }
+  parseRoot(){
+    const type = this.u8();
+    if(type===0) return null;
+    this.str();
+    return this.payload(type);
+  }
+}
+
+function parseStructure(buffer){
+  const reader = new NBTReader(buffer);
+  const root = reader.parseRoot();
+  if(!root || !root.size || !root.structure) throw new Error('Not a valid .mcstructure file');
+
+  const size = root.size;
+  const [sx, sy, sz] = size;
+  const blockIndicesLists = root.structure.block_indices;
+  const mainIndices = blockIndicesLists[0];
+  const paletteObj = root.structure.palette && root.structure.palette.default;
+  const blockPalette = (paletteObj && paletteObj.block_palette) || [];
+  const paletteNames = blockPalette.map(p => (p && p.name) ? p.name.replace('minecraft:','') : 'unknown');
+
+  const blocks = [];
+  const blockTypeCounts = new Map();
+  for(let x=0;x<sx;x++){
+    for(let y=0;y<sy;y++){
+      for(let z=0;z<sz;z++){
+        const idx = (x*sy + y)*sz + z;
+        if(idx >= mainIndices.length) continue;
+        const paletteIdx = mainIndices[idx];
+        if(paletteIdx < 0) continue;
+        const name = paletteNames[paletteIdx] || 'unknown';
+        if(name === 'air') continue;
+        blocks.push({x,y,z,name});
+        blockTypeCounts.set(name, (blockTypeCounts.get(name)||0)+1);
+      }
+    }
+  }
+
+  return {
+    size: {x:sx,y:sy,z:sz},
+    blocks,
+    blockCount: blocks.length,
+    uniqueBlockTypes: blockTypeCounts.size,
+    blockTypeCounts: Object.fromEntries(blockTypeCounts)
+  };
+}
+
+/* ============================================================
+   BLOCK COLORING (fallback - improved)
+   ============================================================ */
+const colorCache = new Map();
+
+function getBrightColor(name){
+  if(colorCache.has(name)) return colorCache.get(name);
+  let h = 0;
+  for(let i=0;i<name.length;i++) h = (h*31 + name.charCodeAt(i)) >>> 0;
+  const hue = h % 360;
+  const c = new THREE.Color();
+  c.setHSL(hue/360, 0.85, 0.6);
+  const hex = c.getHex();
+  colorCache.set(name, hex);
+  return hex;
+}
+
+/* ============================================================
+   TEXTURE PACK MANAGER (enhanced lookup)
+   ============================================================ */
+const textureManager = {
+  loaded: false,
+  raw: new Map(),
+  materialCache: new Map(),
+  packName: '',
+  textureCount: 0,
+  missingTextures: new Set(),
+};
+
+const TEXTURE_ALIASES = {
+  stone:{all:'stone'}, cobblestone:{all:'cobblestone'}, stone_bricks:{all:'stonebrick'},
+  stonebrick:{all:'stonebrick'}, mossy_stone_bricks:{all:'stonebrick_mossy'},
+  cracked_stone_bricks:{all:'stonebrick_cracked'}, chiseled_stone_bricks:{all:'stonebrick_chiseled'},
+  granite:{all:'granite'}, polished_granite:{all:'granite_smooth'},
+  diorite:{all:'diorite'}, polished_diorite:{all:'diorite_smooth'},
+  andesite:{all:'andesite'}, polished_andesite:{all:'andesite_smooth'},
+  deepslate:{all:'deepslate'}, tuff:{all:'tuff'},
+  dirt:{all:'dirt'}, grass_block:{top:'grass_top', bottom:'dirt', side:'grass_side'},
+  grass:{top:'grass_top', bottom:'dirt', side:'grass_side'},
+  podzol:{top:'dirt_podzol_top', bottom:'dirt', side:'dirt_podzol_side'},
+  mycelium:{top:'mycelium_top', bottom:'dirt', side:'mycelium_side'},
+  oak_log:{top:'log_oak_top', bottom:'log_oak_top', side:'log_oak'},
+  spruce_log:{top:'log_spruce_top', bottom:'log_spruce_top', side:'log_spruce'},
+  birch_log:{top:'log_birch_top', bottom:'log_birch_top', side:'log_birch'},
+  jungle_log:{top:'log_jungle_top', bottom:'log_jungle_top', side:'log_jungle'},
+  acacia_log:{top:'log_acacia_top', bottom:'log_acacia_top', side:'log_acacia'},
+  dark_oak_log:{top:'log_big_oak_top', bottom:'log_big_oak_top', side:'log_big_oak'},
+  crimson_log:{top:'log_crimson_top', bottom:'log_crimson_top', side:'log_crimson'},
+  warped_log:{top:'log_warped_top', bottom:'log_warped_top', side:'log_warped'},
+  oak_planks:{all:'planks_oak'}, spruce_planks:{all:'planks_spruce'},
+  birch_planks:{all:'planks_birch'}, jungle_planks:{all:'planks_jungle'},
+  acacia_planks:{all:'planks_acacia'}, dark_oak_planks:{all:'planks_big_oak'},
+  crimson_planks:{all:'planks_crimson'}, warped_planks:{all:'planks_warped'},
+  oak_leaves:{all:'leaves_oak'}, spruce_leaves:{all:'leaves_spruce'},
+  birch_leaves:{all:'leaves_birch'}, jungle_leaves:{all:'leaves_jungle'},
+  acacia_leaves:{all:'leaves_acacia'}, dark_oak_leaves:{all:'leaves_big_oak'},
+  sand:{all:'sand'}, red_sand:{all:'red_sand'}, gravel:{all:'gravel'},
+  sandstone:{top:'sandstone_top', bottom:'sandstone_bottom', side:'sandstone_normal'},
+  red_sandstone:{top:'red_sandstone_top', bottom:'red_sandstone_bottom', side:'red_sandstone_normal'},
+  glass:{all:'glass'},
+  white_stained_glass:{all:'glass_white'}, orange_stained_glass:{all:'glass_orange'},
+  magenta_stained_glass:{all:'glass_magenta'}, light_blue_stained_glass:{all:'glass_light_blue'},
+  yellow_stained_glass:{all:'glass_yellow'}, lime_stained_glass:{all:'glass_lime'},
+  pink_stained_glass:{all:'glass_pink'}, gray_stained_glass:{all:'glass_gray'},
+  light_gray_stained_glass:{all:'glass_light_gray'}, cyan_stained_glass:{all:'glass_cyan'},
+  purple_stained_glass:{all:'glass_purple'}, blue_stained_glass:{all:'glass_blue'},
+  brown_stained_glass:{all:'glass_brown'}, green_stained_glass:{all:'glass_green'},
+  red_stained_glass:{all:'glass_red'}, black_stained_glass:{all:'glass_black'},
+  white_wool:{all:'wool_colored_white'}, orange_wool:{all:'wool_colored_orange'},
+  magenta_wool:{all:'wool_colored_magenta'}, light_blue_wool:{all:'wool_colored_light_blue'},
+  yellow_wool:{all:'wool_colored_yellow'}, lime_wool:{all:'wool_colored_lime'},
+  pink_wool:{all:'wool_colored_pink'}, gray_wool:{all:'wool_colored_gray'},
+  light_gray_wool:{all:'wool_colored_light_gray'}, cyan_wool:{all:'wool_colored_cyan'},
+  purple_wool:{all:'wool_colored_purple'}, blue_wool:{all:'wool_colored_blue'},
+  brown_wool:{all:'wool_colored_brown'}, green_wool:{all:'wool_colored_green'},
+  red_wool:{all:'wool_colored_red'}, black_wool:{all:'wool_colored_black'},
+  white_concrete:{all:'concrete_white'}, orange_concrete:{all:'concrete_orange'},
+  magenta_concrete:{all:'concrete_magenta'}, light_blue_concrete:{all:'concrete_light_blue'},
+  yellow_concrete:{all:'concrete_yellow'}, lime_concrete:{all:'concrete_lime'},
+  pink_concrete:{all:'concrete_pink'}, gray_concrete:{all:'concrete_gray'},
+  light_gray_concrete:{all:'concrete_light_gray'}, cyan_concrete:{all:'concrete_cyan'},
+  purple_concrete:{all:'concrete_purple'}, blue_concrete:{all:'concrete_blue'},
+  brown_concrete:{all:'concrete_brown'}, green_concrete:{all:'concrete_green'},
+  red_concrete:{all:'concrete_red'}, black_concrete:{all:'concrete_black'},
+  white_terracotta:{all:'hardened_clay_stained_white'}, orange_terracotta:{all:'hardened_clay_stained_orange'},
+  magenta_terracotta:{all:'hardened_clay_stained_magenta'}, light_blue_terracotta:{all:'hardened_clay_stained_light_blue'},
+  yellow_terracotta:{all:'hardened_clay_stained_yellow'}, lime_terracotta:{all:'hardened_clay_stained_lime'},
+  pink_terracotta:{all:'hardened_clay_stained_pink'}, gray_terracotta:{all:'hardened_clay_stained_gray'},
+  light_gray_terracotta:{all:'hardened_clay_stained_light_gray'}, cyan_terracotta:{all:'hardened_clay_stained_cyan'},
+  purple_terracotta:{all:'hardened_clay_stained_purple'}, blue_terracotta:{all:'hardened_clay_stained_blue'},
+  brown_terracotta:{all:'hardened_clay_stained_brown'}, green_terracotta:{all:'hardened_clay_stained_green'},
+  red_terracotta:{all:'hardened_clay_stained_red'}, black_terracotta:{all:'hardened_clay_stained_black'},
+  coal_ore:{all:'coal_ore'}, iron_ore:{all:'iron_ore'}, gold_ore:{all:'gold_ore'},
+  diamond_ore:{all:'diamond_ore'}, emerald_ore:{all:'emerald_ore'}, redstone_ore:{all:'redstone_ore'},
+  lapis_ore:{all:'lapis_ore'}, nether_quartz_ore:{all:'quartz_ore'}, nether_gold_ore:{all:'nether_gold_ore'},
+  iron_block:{all:'iron_block'}, gold_block:{all:'gold_block'}, diamond_block:{all:'diamond_block'},
+  emerald_block:{all:'emerald_block'}, lapis_block:{all:'lapis_block'}, redstone_block:{all:'redstone_block'},
+  coal_block:{all:'coal_block'}, netherrack:{all:'netherrack'}, nether_bricks:{all:'nether_brick'},
+  nether_brick:{all:'nether_brick'}, basalt:{all:'basalt'}, polished_basalt:{all:'basalt_polished'},
+  blackstone:{all:'blackstone'}, glowstone:{all:'glowstone'}, soul_sand:{all:'soul_sand'},
+  soul_soil:{all:'soul_soil'}, bricks:{all:'brick'}, brick:{all:'brick'},
+  bedrock:{all:'bedrock'}, obsidian:{all:'obsidian'},
+  bookshelf:{top:'planks_oak', bottom:'planks_oak', side:'bookshelf'},
+  crafting_table:{top:'crafting_table_top', bottom:'planks_oak', side:'crafting_table_side'},
+  furnace:{top:'furnace_top', bottom:'furnace_top', side:'furnace_side'},
+  chest:{top:'planks_oak', bottom:'planks_oak', side:'chest_side'},
+  barrel:{top:'barrel_top', bottom:'barrel_bottom', side:'barrel_side'},
+  stonecutter:{top:'stonecutter_top', bottom:'planks_oak', side:'stonecutter_side'},
+  lantern:{all:'lantern'}, snow:{all:'snow'}, ice:{all:'ice'}, packed_ice:{all:'ice_packed'},
+  clay:{all:'clay'}, hay_block:{top:'hay_block_top', bottom:'hay_block_top', side:'hay_block_side'},
+  bone_block:{top:'bone_block_top', bottom:'bone_block_top', side:'bone_block_side'},
+  melon:{top:'melon_top', bottom:'melon_top', side:'melon_side'},
+  pumpkin:{top:'pumpkin_top', bottom:'pumpkin_top', side:'pumpkin_side'},
+  jack_o_lantern:{top:'pumpkin_top', bottom:'pumpkin_top', side:'pumpkin_side'},
+  quartz_block:{top:'quartz_block_top', bottom:'quartz_block_top', side:'quartz_block_side'},
+  chiseled_quartz:{top:'quartz_block_chiseled_top', bottom:'quartz_block_chiseled_top', side:'quartz_block_chiseled'},
+  quartz_pillar:{top:'quartz_block_top', bottom:'quartz_block_top', side:'quartz_block_side'},
+  prismarine:{all:'prismarine'}, prismarine_bricks:{all:'prismarine_bricks'}, dark_prismarine:{all:'prismarine_dark'},
+  oak_stairs:{all:'planks_oak'}, spruce_stairs:{all:'planks_spruce'}, birch_stairs:{all:'planks_birch'},
+  jungle_stairs:{all:'planks_jungle'}, acacia_stairs:{all:'planks_acacia'}, dark_oak_stairs:{all:'planks_big_oak'},
+  crimson_stairs:{all:'planks_crimson'}, warped_stairs:{all:'planks_warped'},
+  stone_stairs:{all:'stone'}, cobblestone_stairs:{all:'cobblestone'}, stone_brick_stairs:{all:'stonebrick'},
+  sandstone_stairs:{top:'sandstone_top', bottom:'sandstone_bottom', side:'sandstone_normal'},
+  red_sandstone_stairs:{top:'red_sandstone_top', bottom:'red_sandstone_bottom', side:'red_sandstone_normal'},
+  quartz_stairs:{top:'quartz_block_top', bottom:'quartz_block_top', side:'quartz_block_side'},
+  oak_slab:{all:'planks_oak'}, spruce_slab:{all:'planks_spruce'}, birch_slab:{all:'planks_birch'},
+  jungle_slab:{all:'planks_jungle'}, acacia_slab:{all:'planks_acacia'}, dark_oak_slab:{all:'planks_big_oak'},
+  crimson_slab:{all:'planks_crimson'}, warped_slab:{all:'planks_warped'},
+  stone_slab:{all:'stone'}, cobblestone_slab:{all:'cobblestone'}, stone_brick_slab:{all:'stonebrick'},
+  sandstone_slab:{top:'sandstone_top', bottom:'sandstone_bottom', side:'sandstone_normal'},
+  red_sandstone_slab:{top:'red_sandstone_top', bottom:'red_sandstone_bottom', side:'red_sandstone_normal'},
+  quartz_slab:{top:'quartz_block_top', bottom:'quartz_block_top', side:'quartz_block_side'},
+  candle:{all:'candle'}, white_candle:{all:'candle_white'}, orange_candle:{all:'candle_orange'},
+  magenta_candle:{all:'candle_magenta'}, light_blue_candle:{all:'candle_light_blue'},
+  yellow_candle:{all:'candle_yellow'}, lime_candle:{all:'candle_lime'}, pink_candle:{all:'candle_pink'},
+  gray_candle:{all:'candle_gray'}, light_gray_candle:{all:'candle_light_gray'}, cyan_candle:{all:'candle_cyan'},
+  purple_candle:{all:'candle_purple'}, blue_candle:{all:'candle_blue'}, brown_candle:{all:'candle_brown'},
+  green_candle:{all:'candle_green'}, red_candle:{all:'candle_red'}, black_candle:{all:'candle_black'},
+  oak_fence:{all:'planks_oak'}, spruce_fence:{all:'planks_spruce'}, birch_fence:{all:'planks_birch'},
+  jungle_fence:{all:'planks_jungle'}, acacia_fence:{all:'planks_acacia'}, dark_oak_fence:{all:'planks_big_oak'},
+  crimson_fence:{all:'planks_crimson'}, warped_fence:{all:'planks_warped'}, nether_brick_fence:{all:'nether_brick'},
+  oak_door:{all:'planks_oak'}, spruce_door:{all:'planks_spruce'}, birch_door:{all:'planks_birch'},
+  jungle_door:{all:'planks_jungle'}, acacia_door:{all:'planks_acacia'}, dark_oak_door:{all:'planks_big_oak'},
+  crimson_door:{all:'planks_crimson'}, warped_door:{all:'planks_warped'}, iron_door:{all:'iron_block'},
+  oak_trapdoor:{all:'planks_oak'}, spruce_trapdoor:{all:'planks_spruce'}, birch_trapdoor:{all:'planks_birch'},
+  jungle_trapdoor:{all:'planks_jungle'}, acacia_trapdoor:{all:'planks_acacia'}, dark_oak_trapdoor:{all:'planks_big_oak'},
+  crimson_trapdoor:{all:'planks_crimson'}, warped_trapdoor:{all:'planks_warped'}, iron_trapdoor:{all:'iron_block'},
+  oak_fence_gate:{all:'planks_oak'}, spruce_fence_gate:{all:'planks_spruce'}, birch_fence_gate:{all:'planks_birch'},
+  jungle_fence_gate:{all:'planks_jungle'}, acacia_fence_gate:{all:'planks_acacia'}, dark_oak_fence_gate:{all:'planks_big_oak'},
+  crimson_fence_gate:{all:'planks_crimson'}, warped_fence_gate:{all:'planks_warped'},
+  oak_button:{all:'planks_oak'}, spruce_button:{all:'planks_spruce'}, birch_button:{all:'planks_birch'},
+  jungle_button:{all:'planks_jungle'}, acacia_button:{all:'planks_acacia'}, dark_oak_button:{all:'planks_big_oak'},
+  crimson_button:{all:'planks_crimson'}, warped_button:{all:'planks_warped'}, stone_button:{all:'stone'},
+  oak_pressure_plate:{all:'planks_oak'}, spruce_pressure_plate:{all:'planks_spruce'}, birch_pressure_plate:{all:'planks_birch'},
+  jungle_pressure_plate:{all:'planks_jungle'}, acacia_pressure_plate:{all:'planks_acacia'}, dark_oak_pressure_plate:{all:'planks_big_oak'},
+  crimson_pressure_plate:{all:'planks_crimson'}, warped_pressure_plate:{all:'planks_warped'}, stone_pressure_plate:{all:'stone'},
+  rail:{all:'rail'}, powered_rail:{all:'rail_powered'}, detector_rail:{all:'rail_detector'}, activator_rail:{all:'rail_activator'},
+  redstone_wire:{all:'redstone_dust'}, redstone_torch:{all:'redstone_torch'}, repeater:{all:'repeater'}, comparator:{all:'comparator'},
+  lever:{all:'lever'}, torch:{all:'torch'}, water:{all:'water'}, lava:{all:'lava'},
+  snow_block:{all:'snow'}, ice:{all:'ice'}, packed_ice:{all:'ice_packed'}, blue_ice:{all:'ice_blue'},
+  sponge:{all:'sponge'}, wet_sponge:{all:'sponge_wet'}, slime_block:{all:'slime'}, honey_block:{all:'honey'},
+  white_concrete_powder:{all:'concrete_powder_white'}, orange_concrete_powder:{all:'concrete_powder_orange'},
+  magenta_concrete_powder:{all:'concrete_powder_magenta'}, light_blue_concrete_powder:{all:'concrete_powder_light_blue'},
+  yellow_concrete_powder:{all:'concrete_powder_yellow'}, lime_concrete_powder:{all:'concrete_powder_lime'},
+  pink_concrete_powder:{all:'concrete_powder_pink'}, gray_concrete_powder:{all:'concrete_powder_gray'},
+  light_gray_concrete_powder:{all:'concrete_powder_light_gray'}, cyan_concrete_powder:{all:'concrete_powder_cyan'},
+  purple_concrete_powder:{all:'concrete_powder_purple'}, blue_concrete_powder:{all:'concrete_powder_blue'},
+  brown_concrete_powder:{all:'concrete_powder_brown'}, green_concrete_powder:{all:'concrete_powder_green'},
+  red_concrete_powder:{all:'concrete_powder_red'}, black_concrete_powder:{all:'concrete_powder_black'},
+  white_glazed_terracotta:{all:'glazed_terracotta_white'}, orange_glazed_terracotta:{all:'glazed_terracotta_orange'},
+  magenta_glazed_terracotta:{all:'glazed_terracotta_magenta'}, light_blue_glazed_terracotta:{all:'glazed_terracotta_light_blue'},
+  yellow_glazed_terracotta:{all:'glazed_terracotta_yellow'}, lime_glazed_terracotta:{all:'glazed_terracotta_lime'},
+  pink_glazed_terracotta:{all:'glazed_terracotta_pink'}, gray_glazed_terracotta:{all:'glazed_terracotta_gray'},
+  light_gray_glazed_terracotta:{all:'glazed_terracotta_light_gray'}, cyan_glazed_terracotta:{all:'glazed_terracotta_cyan'},
+  purple_glazed_terracotta:{all:'glazed_terracotta_purple'}, blue_glazed_terracotta:{all:'glazed_terracotta_blue'},
+  brown_glazed_terracotta:{all:'glazed_terracotta_brown'}, green_glazed_terracotta:{all:'glazed_terracotta_green'},
+  red_glazed_terracotta:{all:'glazed_terracotta_red'}, black_glazed_terracotta:{all:'glazed_terracotta_black'},
+};
+
+function findTexture(baseName){
+  const key = baseName.toLowerCase();
+  if(textureManager.raw.has(key)) return textureManager.raw.get(key);
+  const alt = key.replace(/^minecraft:/,'');
+  if(alt !== key && textureManager.raw.has(alt)) return textureManager.raw.get(alt);
+  for(const [k, tex] of textureManager.raw){
+    if(k.includes(key) || key.includes(k)) return tex;
+  }
+  return undefined;
+}
+
+function isFullBlock(name){
+  const nonFull = /stairs?|slab|candle|fence|door|trapdoor|button|pressure_plate|rail|torch|lever|flower|tall_grass|fern|vine|dead_bush|sapling|seed|crop|piston|sticky_piston|tripwire|redstone_wire|repeater|comparator|chest|barrel|ladder|sign|wall_sign|frame|item_frame|painting|armor_stand|glass$/i;
+  return !nonFull.test(name);
+}
+
+function getVisibleFaces(name){
+  let visible = [true, true, true, true, true, true];
+  if(!isFullBlock(name)){
+    if(/slab/i.test(name)) visible = [true, true, true, false, true, false];
+    else if(/stairs?/i.test(name)) visible = [true, true, true, false, true, false];
+    else if(/candle/i.test(name)) visible = [true, true, true, false, true, true];
+    else if(/door|trapdoor/i.test(name)) visible = [true, true, true, false, true, false];
+    else visible = [true, true, true, false, true, true];
+  }
+  return visible;
+}
+
+function getBlockMaterials(name){
+  const cacheKey = name + (textureManager.loaded ? '_tex' : '_fallback');
+  if(textureManager.materialCache.has(cacheKey)) return textureManager.materialCache.get(cacheKey);
+
+  const baseColor = getBrightColor(name);
+  let faceTex = null;
+  let hasTexture = false;
+
+  if(textureManager.loaded){
+    let alias = TEXTURE_ALIASES[name];
+    if(!alias){
+      let base = name.replace(/_(stairs|slab|fence|door|trapdoor|fence_gate|button|pressure_plate|wall|corner|inner|outer|top|bottom|half|double)$/, '');
+      if(base !== name) alias = TEXTURE_ALIASES[base];
+    }
+    if(alias){
+      faceTex = {
+        top: alias.top || alias.all || name,
+        bottom: alias.bottom || alias.all || name,
+        side: alias.side || alias.all || name,
+      };
+    } else if(textureManager.raw.has(name)) {
+      faceTex = {top:name, bottom:name, side:name};
+    } else {
+      for(const [k, tex] of textureManager.raw){
+        if(k.includes(name) || name.includes(k)){ faceTex = {top:k, bottom:k, side:k}; break; }
+      }
+    }
+    if(faceTex){
+      const missing = [faceTex.top, faceTex.bottom, faceTex.side].some(k => !findTexture(k));
+      if(!missing) hasTexture = true;
+      else faceTex = null;
+    }
+  }
+
+  if(textureManager.loaded && !hasTexture && !textureManager.missingTextures.has(name)){
+    textureManager.missingTextures.add(name);
+    console.warn(`[Texture Pack] No texture found for block: "${name}"`);
+  }
+
+  const FACE_SHADE = [0.78, 0.78, 1.0, 0.55, 0.82, 0.82];
+  const order = ['side','side','top','bottom','side','side'];
+  const visibleFaces = getVisibleFaces(name);
+
+  const materials = order.map((slot, i) => {
+    const shade = FACE_SHADE[i];
+    const c = new THREE.Color(baseColor);
+    c.multiplyScalar(shade);
+    const opts = {
+      roughness: 0.85,
+      metalness: 0.02,
+      transparent: true,
+      opacity: visibleFaces[i] ? 1.0 : 0.0,
+      side: THREE.DoubleSide,
+    };
+    if(faceTex && hasTexture){
+      const tex = findTexture(faceTex[slot]);
+      if(tex){ opts.map = tex; opts.color = new THREE.Color(shade, shade, shade); }
+      else opts.color = c;
+    } else {
+      opts.color = c;
+    }
+    return new THREE.MeshStandardMaterial(opts);
+  });
+  textureManager.materialCache.set(cacheKey, materials);
+  return materials;
+}
+
+/* ============================================================
+   INDEXEDDB
+   ============================================================ */
+const DB_NAME = 'mc_structure_gallery';
+const STORE_STRUCTURES = 'structures';
+const STORE_PACKS = 'texturepacks';
+
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const req = indexedDB.open(DB_NAME, 2);
+    req.onupgradeneeded = (e)=>{
+      const db = req.result;
+      if(!db.objectStoreNames.contains(STORE_STRUCTURES)) db.createObjectStore(STORE_STRUCTURES, {keyPath:'id'});
+      if(!db.objectStoreNames.contains(STORE_PACKS)) db.createObjectStore(STORE_PACKS, {keyPath:'id'});
+    };
+    req.onsuccess = ()=> resolve(req.result);
+    req.onerror = ()=> reject(req.error);
+  });
+}
+async function dbPut(store, record){
+  const db = await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction(store,'readwrite');
+    tx.objectStore(store).put(record);
+    tx.oncomplete = ()=>resolve();
+    tx.onerror = ()=>reject(tx.error);
+  });
+}
+async function dbGetAll(store){
+  const db = await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction(store,'readonly');
+    const req = tx.objectStore(store).getAll();
+    req.onsuccess = ()=>resolve(req.result);
+    req.onerror = ()=>reject(req.error);
+  });
+}
+async function dbDelete(store, id){
+  const db = await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction(store,'readwrite');
+    tx.objectStore(store).delete(id);
+    tx.oncomplete = ()=>resolve();
+    tx.onerror = ()=>reject(tx.error);
+  });
+}
+
+async function saveTexturePack(file){
+  const buffer = await file.arrayBuffer();
+  const record = { id: uid(), name: file.name, data: buffer, date: Date.now() };
+  await dbPut(STORE_PACKS, record);
+  return record;
+}
+async function loadTexturePackFromBuffer(buffer, name){
+  const zip = await JSZip.loadAsync(buffer);
+  let count = 0;
+  const pngFiles = Object.values(zip.files).filter(f => !f.dir && /\.png$/i.test(f.name));
+  const loaded = new Map();
+  for(const entry of pngFiles){
+    const base = entry.name.split('/').pop().replace(/\.png$/i,'').toLowerCase();
+    const blob = await entry.async('blob');
+    const bitmap = await createImageBitmap(blob).catch(()=>null);
+    if(!bitmap) continue;
+    const tex = new THREE.CanvasTexture(bitmap);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace || tex.colorSpace;
+    loaded.set(base, tex);
+    count++;
+  }
+  textureManager.raw = loaded;
+  textureManager.loaded = count > 0;
+  textureManager.textureCount = count;
+  textureManager.packName = name || 'Custom Pack';
+  textureManager.materialCache.clear();
+  textureManager.missingTextures.clear();
+  return count;
+}
+
+/* ============================================================
+   3D VIEWER (with touch support & lighting controls)
+   ============================================================ */
+class StructureViewer{
+  constructor(canvasWrap){
+    this.wrap = canvasWrap;
+    this.renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true});
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    if(this.renderer.outputColorSpace !== undefined) this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    else this.renderer.outputEncoding = THREE.sRGBEncoding;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.wrap.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.Fog(0x12141b, 60, 260);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000);
+
+    // Lights
+    this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0x3a3226, 0.65);
+    this.scene.add(this.hemi);
+    this.ambient = new THREE.AmbientLight(0xffffff, 0.25);
+    this.scene.add(this.ambient);
+    this.dirLight = new THREE.DirectionalLight(0xfff3d6, 1.15);
+    this.dirLight.castShadow = true;
+    this.dirLight.shadow.mapSize.set(2048,2048);
+    this.dirLight.shadow.camera.near = 1;
+    this.dirLight.shadow.camera.far = 300;
+    this.dirLight.shadow.bias = -0.0006;
+    this.scene.add(this.dirLight);
+    this.scene.add(this.dirLight.target);
+
+    // Store light references for controls
+    this.lights = { hemi: this.hemi, ambient: this.ambient, dir: this.dirLight };
+    this._exposure = 1.05;
+
+    this.group = new THREE.Group();
+    this.scene.add(this.group);
+
+    this.grid = new THREE.GridHelper(40,40,0x555a6b,0x2a2e3a);
+    this.scene.add(this.grid);
+    this.axes = new THREE.AxesHelper(20);
+    this.axes.visible = false;
+    this.scene.add(this.axes);
+
+    this.target = new THREE.Vector3(0,0,0);
+    this.spherical = { radius: 20, theta: Math.PI/4, phi: Math.PI/3 };
+    this.autoRotate = false;
+    this._dragging = false; this._panning = false;
+    this._lastX=0; this._lastY=0;
+    this._touch = { active: false, startDist: 0 };
+
+    this._bindControls();
+    this._resize();
+    window.addEventListener('resize', ()=>this._resize());
+    this._animate();
+
+    this.materialList = [];
+  }
+
+  _bindControls(){
+    const el = this.renderer.domElement;
+
+    el.addEventListener('contextmenu', e=>e.preventDefault());
+    el.addEventListener('pointerdown', e=>{
+      if(e.pointerType === 'touch') return;
+      el.setPointerCapture(e.pointerId);
+      this._lastX = e.clientX; this._lastY = e.clientY;
+      this._panning = (e.button === 2) || e.shiftKey;
+      this._dragging = true;
+    });
+    el.addEventListener('pointermove', e=>{
+      if(!this._dragging || e.pointerType === 'touch') return;
+      const dx = e.clientX - this._lastX, dy = e.clientY - this._lastY;
+      this._lastX = e.clientX; this._lastY = e.clientY;
+      this._processMove(dx, dy);
+    });
+    window.addEventListener('pointerup', e=>{
+      if(e.pointerType === 'touch') return;
+      this._dragging=false; this._panning=false;
+    });
+
+    let lastTouchDist = 0, lastTouchCenter = {x:0,y:0};
+    el.addEventListener('touchstart', e=>{
+      e.preventDefault();
+      const touches = e.touches;
+      if(touches.length === 1){
+        const t = touches[0];
+        this._lastX = t.clientX; this._lastY = t.clientY;
+        this._dragging = true; this._panning = false;
+      } else if(touches.length === 2){
+        const dx = touches[0].clientX - touches[1].clientX;
+        const dy = touches[0].clientY - touches[1].clientY;
+        lastTouchDist = Math.sqrt(dx*dx + dy*dy);
+        lastTouchCenter.x = (touches[0].clientX + touches[1].clientX)/2;
+        lastTouchCenter.y = (touches[0].clientY + touches[1].clientY)/2;
+        this._panning = true; this._dragging = true;
+        this._touch.active = true;
+        this._touch.startDist = lastTouchDist;
+      }
+    }, {passive:false});
+
+    el.addEventListener('touchmove', e=>{
+      e.preventDefault();
+      const touches = e.touches;
+      if(touches.length === 1 && this._dragging && !this._panning){
+        const t = touches[0];
+        const dx = t.clientX - this._lastX, dy = t.clientY - this._lastY;
+        this._lastX = t.clientX; this._lastY = t.clientY;
+        this._processMove(dx, dy);
+      } else if(touches.length === 2 && this._touch.active){
+        const t1 = touches[0], t2 = touches[1];
+        const dx = t1.clientX - t2.clientX, dy = t1.clientY - t2.clientY;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        const scale = dist / this._touch.startDist;
+        this.spherical.radius = Math.max(this._minRadius||1, Math.min(this._maxRadius||500, this.spherical.radius / scale));
+        const cx = (t1.clientX + t2.clientX)/2, cy = (t1.clientY + t2.clientY)/2;
+        const panX = cx - lastTouchCenter.x, panY = cy - lastTouchCenter.y;
+        lastTouchCenter.x = cx; lastTouchCenter.y = cy;
+        const panSpeed = this.spherical.radius * 0.0015;
+        const offset = new THREE.Vector3().setFromSpherical(new THREE.Spherical(1, this.spherical.phi, this.spherical.theta));
+        const camDir = offset.clone();
+        const right = new THREE.Vector3().crossVectors(camDir, new THREE.Vector3(0,1,0)).normalize();
+        const up = new THREE.Vector3(0,1,0);
+        this.target.addScaledVector(right, -panX * panSpeed);
+        this.target.addScaledVector(up, panY * panSpeed);
+        this._touch.startDist = dist;
+      }
+    }, {passive:false});
+
+    el.addEventListener('touchend', e=>{
+      e.preventDefault();
+      this._dragging = false; this._panning = false; this._touch.active = false;
+    }, {passive:false});
+
+    el.addEventListener('wheel', e=>{
+      e.preventDefault();
+      this.spherical.radius *= (1 + e.deltaY*0.001);
+      this.spherical.radius = Math.max(this._minRadius||1, Math.min(this._maxRadius||500, this.spherical.radius));
+    }, {passive:false});
+  }
+
+  _processMove(dx, dy){
+    if(this._panning){
+      const panSpeed = this.spherical.radius * 0.0015;
+      const offset = new THREE.Vector3().setFromSpherical(new THREE.Spherical(1, this.spherical.phi, this.spherical.theta));
+      const camDir = offset.clone();
+      const right = new THREE.Vector3().crossVectors(camDir, new THREE.Vector3(0,1,0)).normalize();
+      const up = new THREE.Vector3(0,1,0);
+      this.target.addScaledVector(right, -dx*panSpeed);
+      this.target.addScaledVector(up, dy*panSpeed);
+    } else {
+      this.spherical.theta -= dx * 0.006;
+      this.spherical.phi -= dy * 0.006;
+      this.spherical.phi = Math.max(0.05, Math.min(Math.PI-0.05, this.spherical.phi));
+    }
+  }
+
+  _resize(){
+    const w = this.wrap.clientWidth, h = this.wrap.clientHeight;
+    if(w===0||h===0) return;
+    this.renderer.setSize(w,h,false);
+    this.camera.aspect = w/h;
+    this.camera.updateProjectionMatrix();
+  }
+  _updateCamera(){
+    const {radius, theta, phi} = this.spherical;
+    const sph = new THREE.Spherical(radius, phi, theta);
+    const pos = new THREE.Vector3().setFromSpherical(sph).add(this.target);
+    this.camera.position.copy(pos);
+    this.camera.lookAt(this.target);
+    // Update directional light position based on elevation slider
+    const elevationRad = this._elevationDeg * Math.PI / 180;
+    const sunDistance = 80;
+    const lightPos = new THREE.Vector3(
+      sunDistance * Math.cos(elevationRad) * 0.7,
+      sunDistance * Math.sin(elevationRad),
+      sunDistance * Math.cos(elevationRad) * 0.7
+    );
+    this.dirLight.position.copy(lightPos);
+    this.dirLight.target.position.copy(this.target);
+  }
+
+  _animate(){
+    requestAnimationFrame(()=>this._animate());
+    if(this.autoRotate) this.spherical.theta += 0.004;
+    this._updateCamera();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  // Lighting control methods
+  setAmbientIntensity(val){ this.lights.hemi.intensity = val; }
+  setSunIntensity(val){ this.lights.dir.intensity = val; }
+  setSunElevation(deg){ this._elevationDeg = deg; }
+  setExposure(val){ this._exposure = val; this.renderer.toneMappingExposure = val; }
+  setLightColor(hex){ this.lights.dir.color.set(hex); }
+
+  clear(){
+    while(this.group.children.length){
+      const obj = this.group.children.pop();
+      obj.geometry && obj.geometry.dispose();
+    }
+    this.materialList = [];
+  }
+
+  load(parsed){
+    this.clear();
+    const {size, blocks} = parsed;
+    const cx = size.x/2, cy = size.y/2, cz = size.z/2;
+
+    const occupied = new Set();
+    for(const b of blocks) occupied.add(b.x+','+b.y+','+b.z);
+    const isSolid = (x,y,z)=> occupied.has(x+','+y+','+z);
+    const visible = blocks.filter(b=>{
+      return !(isSolid(b.x+1,b.y,b.z) && isSolid(b.x-1,b.y,b.z) &&
+               isSolid(b.x,b.y+1,b.z) && isSolid(b.x,b.y-1,b.z) &&
+               isSolid(b.x,b.y,b.z+1) && isSolid(b.x,b.y,b.z-1));
+    });
+
+    const byName = new Map();
+    for(const b of visible){
+      if(!byName.has(b.name)) byName.set(b.name, []);
+      byName.get(b.name).push(b);
+    }
+
+    const boxGeo = new THREE.BoxGeometry(1,1,1);
+    const dummy = new THREE.Object3D();
+    for(const [name, list] of byName.entries()){
+      const materials = getBlockMaterials(name);
+      const mesh = new THREE.InstancedMesh(boxGeo, materials, list.length);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      for(let i=0;i<list.length;i++){
+        const b = list[i];
+        dummy.position.set(b.x - cx + 0.5, b.y - cy + 0.5, b.z - cz + 0.5);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      this.group.add(mesh);
+    }
+
+    // Ground shadow catcher
+    if(this.groundPlane) { this.groundPlane.geometry.dispose(); }
+    const groundSize = Math.max(size.x, size.z) * 2.5;
+    if(!this.groundPlane){
+      const gGeo = new THREE.PlaneGeometry(1,1);
+      const gMat = new THREE.ShadowMaterial({opacity:0.28});
+      this.groundPlane = new THREE.Mesh(gGeo, gMat);
+      this.groundPlane.rotation.x = -Math.PI/2;
+      this.groundPlane.receiveShadow = true;
+      this.scene.add(this.groundPlane);
+    }
+    this.groundPlane.scale.set(groundSize, groundSize, 1);
+    this.groundPlane.position.y = -cy;
+
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const radius = Math.max(6, maxDim * 1.6);
+    this.spherical.radius = radius;
+    this._minRadius = maxDim*0.3;
+    this._maxRadius = maxDim*8 + 20;
+    this.target.set(0, 0, 0);
+    this.grid.scale.setScalar(Math.max(1, maxDim/20));
+    this.axes.scale.setScalar(Math.max(1, maxDim/20));
+
+    const shadowExtent = Math.max(10, maxDim*0.9);
+    const sc = this.dirLight.shadow.camera;
+    sc.left = -shadowExtent; sc.right = shadowExtent;
+    sc.top = shadowExtent; sc.bottom = -shadowExtent;
+    sc.updateProjectionMatrix();
+
+    // Build material list
+    const counts = parsed.blockTypeCounts || {};
+    this.materialList = Object.entries(counts)
+      .sort((a,b) => b[1] - a[1])
+      .map(([name, count]) => {
+        const hasTex = textureManager.loaded ? !textureManager.missingTextures.has(name) : false;
+        return { name, count, hasTex };
+      });
+
+    document.dispatchEvent(new CustomEvent('materialListUpdate', {
+      detail: { list: this.materialList }
+    }));
+  }
+
+  resetCamera(size){
+    const maxDim = Math.max(size.x, size.y, size.z);
+    this.spherical.theta = Math.PI/4;
+    this.spherical.phi = Math.PI/3;
+    this.spherical.radius = Math.max(6, maxDim*1.6);
+    this.target.set(0,0,0);
+  }
+
+  setWireframe(on){
+    this.group.traverse(o=>{
+      if(!o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach(m=> m.wireframe = on);
+    });
+  }
+  setGridVisible(v){ this.grid.visible = v; }
+  setAxesVisible(v){ this.axes.visible = v; }
+  setAutoRotate(v){ this.autoRotate = v; }
+  setShadows(v){ this.renderer.shadowMap.enabled = v; this.dirLight.castShadow = v; this.group.traverse(o=>{o.castShadow=v;o.receiveShadow=v;}); }
+  setBackground(hexColor, transparent){
+    this.renderer.setClearColor(transparent ? 0x000000 : hexColor, transparent ? 0 : 1);
+    // Update fog color to match background
+    const bgColor = new THREE.Color(hexColor);
+    this.scene.fog.color.copy(bgColor);
+  }
+
+  captureAtResolution(w, h, transparent){
+    const prevSize = this.renderer.getSize(new THREE.Vector2());
+    const prevAspect = this.camera.aspect;
+    this.renderer.setSize(w,h,false);
+    this.camera.aspect = w/h;
+    this.camera.updateProjectionMatrix();
+    this._updateCamera();
+    this.renderer.render(this.scene, this.camera);
+    const dataURL = this.renderer.domElement.toDataURL('image/png');
+    this.renderer.setSize(prevSize.x, prevSize.y, false);
+    this.camera.aspect = prevAspect;
+    this.camera.updateProjectionMatrix();
+    return dataURL;
+  }
+
+  dispose(){
+    this.clear();
+    this.renderer.dispose();
+    if(this.renderer.domElement.parentNode) this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
+  }
+}
+
+/* ============================================================
+   THUMBNAIL RENDERER
+   ============================================================ */
+function renderThumbnail(parsed, sizePx){
+  sizePx = sizePx || 480;
+  const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true});
+  renderer.setSize(sizePx, sizePx);
+  if(renderer.outputColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
+  const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x3a3226, 0.65); scene.add(hemi);
+  const ambient = new THREE.AmbientLight(0xffffff,0.3); scene.add(ambient);
+  const dir = new THREE.DirectionalLight(0xfff3d6,1.1); dir.position.set(30,50,30); scene.add(dir);
+
+  const {size, blocks} = parsed;
+  const cx=size.x/2, cy=size.y/2, cz=size.z/2;
+
+  const occupied = new Set();
+  for(const b of blocks) occupied.add(b.x+','+b.y+','+b.z);
+  const isSolid = (x,y,z)=> occupied.has(x+','+y+','+z);
+  const visible = blocks.filter(b=>{
+    return !(isSolid(b.x+1,b.y,b.z) && isSolid(b.x-1,b.y,b.z) &&
+             isSolid(b.x,b.y+1,b.z) && isSolid(b.x,b.y-1,b.z) &&
+             isSolid(b.x,b.y,b.z+1) && isSolid(b.x,b.y,b.z-1));
+  });
+
+  const byName = new Map();
+  for(const b of visible){
+    if(!byName.has(b.name)) byName.set(b.name, []);
+    byName.get(b.name).push(b);
+  }
+  const boxGeo = new THREE.BoxGeometry(1,1,1);
+  const dummy = new THREE.Object3D();
+  for(const [name,list] of byName.entries()){
+    const materials = getBlockMaterials(name);
+    const mesh = new THREE.InstancedMesh(boxGeo, materials, list.length);
+    for(let i=0;i<list.length;i++){
+      const b = list[i];
+      dummy.position.set(b.x-cx+0.5, b.y-cy+0.5, b.z-cz+0.5);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    scene.add(mesh);
+  }
+  const maxDim = Math.max(size.x,size.y,size.z,1);
+  const dist = maxDim*1.7;
+  camera.position.set(dist*0.7, dist*0.6, dist*0.7);
+  camera.lookAt(0,0,0);
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL('image/png');
+  renderer.dispose();
+  return url;
+}
+
+function addFooter(dataURL, w, h, lines){
+  return new Promise((resolve)=>{
+    const img = new Image();
+    img.onload = ()=>{
+      const footerH = Math.round(h*0.09);
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h + footerH;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img,0,0,w,h);
+      ctx.fillStyle = '#12141bdd';
+      ctx.fillRect(0,h,w,footerH);
+      ctx.fillStyle = '#e9ecf3';
+      const fontSize = Math.max(14, Math.round(footerH*0.28));
+      ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+      ctx.textBaseline = 'middle';
+      const pad = Math.round(w*0.02);
+      ctx.fillText(lines[0], pad, h + footerH*0.32);
+      ctx.font = `400 ${Math.round(fontSize*0.75)}px monospace`;
+      ctx.fillStyle = '#a7adbd';
+      ctx.fillText(lines.slice(1).join('   ·   '), pad, h + footerH*0.72);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.src = dataURL;
+  });
+}
+
+/* ============================================================
+   APP STATE
+   ============================================================ */
+const state = {
+  structures: [],
+  filtered: [],
+  openId: null,
+  selected: new Set(),
+  packs: [],
+  _activePackId: null,
+};
+
+let viewer = null;
+
+/* ============================================================
+   INIT
+   ============================================================ */
+async function init(){
+  const structRows = await dbGetAll(STORE_STRUCTURES);
+  state.structures = structRows.sort((a,b)=>b.importDate-a.importDate);
+  const packRows = await dbGetAll(STORE_PACKS);
+  state.packs = packRows.sort((a,b)=>a.date-b.date);
+  populatePackSelect();
+  refreshGallery();
+
+  // --- Event bindings ---
+  document.getElementById('btn-import').addEventListener('click', ()=>{
+    document.getElementById('file-input').click();
+  });
+  document.getElementById('file-input').addEventListener('change', function(e){
+    if(this.files.length) { handleFiles(this.files); this.value = ''; }
+  });
+
+  document.getElementById('btn-reload').addEventListener('click', ()=> location.reload());
+
+  document.getElementById('btn-load-texturepack').addEventListener('click', ()=>{
+    document.getElementById('texturepack-input').click();
+  });
+  document.getElementById('texturepack-input').addEventListener('change', async e=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    await loadPackFromFile(file);
+    e.target.value = '';
+  });
+  document.getElementById('pack-select').addEventListener('change', e=> applyPack(e.target.value || null));
+  document.getElementById('btn-update-thumbs').addEventListener('click', async ()=>{
+    if(state.structures.length === 0){ toast('No structures to update'); return; }
+    toast('Updating thumbnails…');
+    await regenAllThumbnails();
+    toast('Thumbnails updated!');
+  });
+
+  document.getElementById('search-input').addEventListener('input', refreshGallery);
+  document.getElementById('sort-select').addEventListener('change', refreshGallery);
+
+  document.getElementById('btn-select-toggle').addEventListener('click', e=>{
+    e.stopPropagation();
+    document.getElementById('select-dropdown-menu').classList.toggle('show');
+  });
+  document.querySelectorAll('#select-dropdown-menu button').forEach(btn=>{
+    btn.addEventListener('click', e=>{
+      e.stopPropagation();
+      const action = btn.dataset.action;
+      if(action === 'all') state.filtered.forEach(s=> state.selected.add(s.id));
+      else if(action === 'none') state.selected.clear();
+      else if(action === 'invert') state.filtered.forEach(s=>{
+        if(state.selected.has(s.id)) state.selected.delete(s.id);
+        else state.selected.add(s.id);
+      });
+      refreshGallery();
+      document.getElementById('select-dropdown-menu').classList.remove('show');
+    });
+  });
+  document.addEventListener('click', ()=> document.getElementById('select-dropdown-menu').classList.remove('show'));
+
+  document.getElementById('btn-delete-selected').addEventListener('click', deleteSelected);
+  document.getElementById('btn-export-selected').addEventListener('click', exportSelected);
+  document.getElementById('btn-clear-selection').addEventListener('click', ()=>{
+    state.selected.clear();
+    refreshGallery();
+  });
+
+  document.getElementById('btn-close-viewer').addEventListener('click', closeViewer);
+  document.getElementById('btn-reset-cam').addEventListener('click', ()=>{
+    if(state.openId && viewer) {
+      const record = state.structures.find(s=>s.id===state.openId);
+      if(record) viewer.resetCamera(record.size);
+    }
+  });
+  document.getElementById('btn-open-export').addEventListener('click', openExportModal);
+  document.getElementById('btn-cancel-export').addEventListener('click', closeExportModal);
+  document.getElementById('btn-do-export').addEventListener('click', doExport);
+  document.getElementById('btn-delete-in-viewer').addEventListener('click', ()=>{
+    if(state.openId) deleteStructure(state.openId);
+  });
+
+  document.getElementById('btn-export-material-list').addEventListener('click', ()=>{
+    if(viewer && viewer.materialList && viewer.materialList.length){
+      const text = viewer.materialList.map(item => `${item.name}: ${item.count}`).join('\n');
+      const blob = new Blob([text], {type:'text/plain'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'material_list.txt'; a.click();
+      URL.revokeObjectURL(url);
+    } else {
+      toast('No material list available', true);
+    }
+  });
+
+  // --- Lighting controls ---
+  const lightAmbient = document.getElementById('light-ambient');
+  const lightSun = document.getElementById('light-sun');
+  const lightElevation = document.getElementById('light-elevation');
+  const lightExposure = document.getElementById('light-exposure');
+  const lightColor = document.getElementById('light-color');
+
+  function updateLighting(){
+    if(!viewer) return;
+    viewer.setAmbientIntensity(parseFloat(lightAmbient.value));
+    viewer.setSunIntensity(parseFloat(lightSun.value));
+    viewer.setSunElevation(parseFloat(lightElevation.value));
+    viewer.setExposure(parseFloat(lightExposure.value));
+    viewer.setLightColor(lightColor.value);
+    document.getElementById('light-ambient-val').textContent = lightAmbient.value;
+    document.getElementById('light-sun-val').textContent = lightSun.value;
+    document.getElementById('light-elevation-val').textContent = lightElevation.value + '°';
+    document.getElementById('light-exposure-val').textContent = lightExposure.value;
+  }
+
+  lightAmbient.addEventListener('input', updateLighting);
+  lightSun.addEventListener('input', updateLighting);
+  lightElevation.addEventListener('input', updateLighting);
+  lightExposure.addEventListener('input', updateLighting);
+  lightColor.addEventListener('input', updateLighting);
+
+  // --- Display toggles ---
+  document.getElementById('t-wireframe').addEventListener('change', e=> viewer && viewer.setWireframe(e.target.checked));
+  document.getElementById('t-grid').addEventListener('change', e=> viewer && viewer.setGridVisible(e.target.checked));
+  document.getElementById('t-axes').addEventListener('change', e=> viewer && viewer.setAxesVisible(e.target.checked));
+  document.getElementById('t-autorotate').addEventListener('change', e=> viewer && viewer.setAutoRotate(e.target.checked));
+  document.getElementById('t-shadows').addEventListener('change', e=> viewer && viewer.setShadows(e.target.checked));
+  document.getElementById('t-transparent').addEventListener('change', e=>{
+    if(!viewer) return;
+    const bg = document.getElementById('t-bgcolor').value;
+    viewer.setBackground(parseInt(bg.replace('#','0x')), e.target.checked);
+  });
+  document.getElementById('t-bgcolor').addEventListener('input', e=>{
+    if(!viewer) return;
+    const transparent = document.getElementById('t-transparent').checked;
+    viewer.setBackground(parseInt(e.target.value.replace('#','0x')), transparent);
+    // Also update fog color to match
+  });
+
+  // --- Export resolution ---
+  document.querySelectorAll('.res-grid button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.res-grid button').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      const customInputs = document.getElementById('custom-res-inputs');
+      if(btn.id === 'btn-custom-res'){
+        customInputs.style.display='flex';
+        exportRes.w = parseInt(document.getElementById('custom-w').value)||1600;
+        exportRes.h = parseInt(document.getElementById('custom-h').value)||1200;
+      } else {
+        customInputs.style.display='none';
+        exportRes.w = parseInt(btn.dataset.w);
+        exportRes.h = parseInt(btn.dataset.h);
+      }
+    });
+  });
+  document.getElementById('custom-w').addEventListener('input', e=> exportRes.w = parseInt(e.target.value)||1600);
+  document.getElementById('custom-h').addEventListener('input', e=> exportRes.h = parseInt(e.target.value)||1200);
+
+  // Material list UI updater
+  document.addEventListener('materialListUpdate', (e) => {
+    const list = e.detail.list || [];
+    const container = document.getElementById('material-list-container');
+    if(!list.length){
+      container.innerHTML = '<div class="empty">(no materials)</div>';
+      return;
+    }
+    container.innerHTML = list.map(item => {
+      const warning = !item.hasTex ? ' <span class="warning">⚠️</span>' : '';
+      return `<div class="row"><span>${item.name}${warning}</span><span class="count">${item.count}</span></div>`;
+    }).join('');
+  });
+
+  // Drag & drop
+  let dragCounter = 0;
+  window.addEventListener('dragenter', e=>{ e.preventDefault(); dragCounter++; document.getElementById('dropzone-hint').classList.add('active'); });
+  window.addEventListener('dragleave', e=>{ e.preventDefault(); dragCounter--; if(dragCounter<=0) document.getElementById('dropzone-hint').classList.remove('active'); });
+  window.addEventListener('dragover', e=> e.preventDefault());
+  window.addEventListener('drop', e=>{
+    e.preventDefault();
+    dragCounter = 0;
+    document.getElementById('dropzone-hint').classList.remove('active');
+    if(e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+}
+
+function populatePackSelect(){
+  const sel = document.getElementById('pack-select');
+  sel.innerHTML = '<option value="">– none –</option>';
+  state.packs.forEach(p=>{
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.name + (p.id === state._activePackId ? ' ✓' : '');
+    sel.appendChild(opt);
+  });
+}
+
+/* ============================================================
+   GALLERY
+   ============================================================ */
+function refreshGallery(){
+  const q = document.getElementById('search-input').value.trim().toLowerCase();
+  const sort = document.getElementById('sort-select').value;
+  let list = state.structures.filter(s=>{
+    if(!q) return true;
+    const dimStr = `${s.size.x}x${s.size.y}x${s.size.z}`;
+    return s.name.toLowerCase().includes(q) || dimStr.includes(q) || String(s.blockCount).includes(q);
+  });
+  list.sort((a,b)=>{
+    switch(sort){
+      case 'date-asc': return a.importDate-b.importDate;
+      case 'name-asc': return a.name.localeCompare(b.name);
+      case 'name-desc': return b.name.localeCompare(a.name);
+      case 'blocks-desc': return b.blockCount-a.blockCount;
+      case 'blocks-asc': return a.blockCount-b.blockCount;
+      case 'dims-desc': return (b.size.x*b.size.y*b.size.z)-(a.size.x*a.size.y*a.size.z);
+      default: return b.importDate-a.importDate;
+    }
+  });
+  state.filtered = list;
+  document.getElementById('count-pill').textContent = `${state.structures.length}`;
+
+  const grid = document.getElementById('grid');
+  const empty = document.getElementById('empty-state');
+  if(state.structures.length === 0){
+    grid.style.display='none'; empty.style.display='flex';
+    updateToolbar();
+    return;
+  }
+  empty.style.display='none'; grid.style.display='grid';
+
+  grid.innerHTML = list.map(s=>{
+    const checked = state.selected.has(s.id) ? 'checked' : '';
+    return `
+    <div class="card ${state.selected.has(s.id)?'selected':''}" data-id="${s.id}">
+      <div class="thumb">
+        <img src="${s.thumbnail}" loading="lazy" alt="${s.name}"/>
+        <div class="checkbox-wrap">
+          <input type="checkbox" class="card-checkbox" data-id="${s.id}" ${checked}/>
+        </div>
+      </div>
+      <div class="info">
+        <p class="name" title="${s.name}">${s.name}</p>
+        <div class="meta">
+          <span class="tag">${s.size.x}×${s.size.y}×${s.size.z}</span>
+          <span class="tag">${s.blockCount} blocks</span>
+        </div>
+        <div class="actions">
+          <button class="btn open-btn">Open</button>
+          <button class="btn save-btn">PNG</button>
+          <button class="btn danger del-btn">Del</button>
+        </div>
+      </div>
+    </div>
+  `}).join('');
+
+  grid.querySelectorAll('.card').forEach(card=>{
+    const id = card.dataset.id;
+    const checkbox = card.querySelector('.card-checkbox');
+
+    checkbox.addEventListener('change', e=>{
+      e.stopPropagation();
+      if(e.target.checked) state.selected.add(id);
+      else state.selected.delete(id);
+      card.classList.toggle('selected', e.target.checked);
+      updateToolbar();
+    });
+
+    card.addEventListener('click', e=>{
+      if(e.target.closest('.checkbox-wrap') || e.target.closest('.actions')) return;
+      const lastSelected = state._lastSelectedId;
+      if(e.shiftKey && lastSelected && lastSelected !== id){
+        const ids = state.filtered.map(s=>s.id);
+        const idx1 = ids.indexOf(lastSelected);
+        const idx2 = ids.indexOf(id);
+        if(idx1 !== -1 && idx2 !== -1){
+          const start = Math.min(idx1, idx2);
+          const end = Math.max(idx1, idx2);
+          for(let i=start; i<=end; i++){
+            const sid = ids[i];
+            state.selected.add(sid);
+            const c = grid.querySelector(`.card[data-id="${sid}"] .card-checkbox`);
+            if(c) c.checked = true;
+            const cardEl = grid.querySelector(`.card[data-id="${sid}"]`);
+            if(cardEl) cardEl.classList.add('selected');
+          }
+          updateToolbar();
+        }
+      } else {
+        if(e.ctrlKey || e.metaKey){
+          if(state.selected.has(id)) state.selected.delete(id);
+          else state.selected.add(id);
+        } else {
+          state.selected.clear();
+          state.selected.add(id);
+        }
+        grid.querySelectorAll('.card').forEach(c=>{
+          const sid = c.dataset.id;
+          const chk = c.querySelector('.card-checkbox');
+          const isSel = state.selected.has(sid);
+          chk.checked = isSel;
+          c.classList.toggle('selected', isSel);
+        });
+        updateToolbar();
+      }
+      state._lastSelectedId = id;
+    });
+
+    card.querySelector('.open-btn').addEventListener('click', e=>{ e.stopPropagation(); openViewer(id); });
+    card.querySelector('.save-btn').addEventListener('click', e=>{ e.stopPropagation(); openViewer(id, true); });
+    card.querySelector('.del-btn').addEventListener('click', e=>{ e.stopPropagation(); deleteStructure(id); });
+  });
+
+  updateToolbar();
+}
+
+function updateToolbar(){
+  const count = state.selected.size;
+  const toolbar = document.getElementById('toolbar');
+  const info = document.getElementById('selection-info');
+  if(count > 0){
+    toolbar.classList.add('show');
+    info.textContent = `${count} selected`;
+  } else {
+    toolbar.classList.remove('show');
+  }
+}
+
+/* ============================================================
+   STRUCTURE CRUD
+   ============================================================ */
+async function handleFiles(fileList){
+  const files = Array.from(fileList).filter(f=>f.name.toLowerCase().endsWith('.mcstructure'));
+  if(files.length === 0){ toast('No .mcstructure files found', true); return; }
+  let ok=0, fail=0;
+  for(const file of files){
+    try{
+      const buffer = await file.arrayBuffer();
+      const parsed = parseStructure(buffer);
+      const thumbnail = renderThumbnail(parsed, 480);
+      const record = {
+        id: uid(),
+        name: file.name.replace(/\.mcstructure$/i,''),
+        size: parsed.size,
+        blockCount: parsed.blockCount,
+        uniqueBlockTypes: parsed.uniqueBlockTypes,
+        blockTypeCounts: parsed.blockTypeCounts,
+        importDate: Date.now(),
+        fileSize: file.size,
+        thumbnail,
+        buffer,
+      };
+      await dbPut(STORE_STRUCTURES, record);
+      state.structures.unshift(record);
+      ok++;
+    }catch(err){ console.error(err); fail++; }
+  }
+  refreshGallery();
+  toast(`Imported ${ok} structure${ok===1?'':'s'}` + (fail? `, ${fail} failed` : ''), fail>0 && ok===0);
+}
+
+async function deleteStructure(id){
+  if(!confirm('Delete this structure?')) return;
+  await dbDelete(STORE_STRUCTURES, id);
+  state.structures = state.structures.filter(s=>s.id!==id);
+  state.selected.delete(id);
+  refreshGallery();
+  if(state.openId === id) closeViewer();
+  toast('Structure deleted');
+}
+
+async function deleteSelected(){
+  const ids = Array.from(state.selected);
+  if(ids.length === 0) return;
+  if(!confirm(`Delete ${ids.length} structure${ids.length===1?'':'s'}?`)) return;
+  for(const id of ids){
+    await dbDelete(STORE_STRUCTURES, id);
+    state.structures = state.structures.filter(s=>s.id!==id);
+  }
+  state.selected.clear();
+  refreshGallery();
+  if(state.openId && ids.includes(state.openId)) closeViewer();
+  toast(`Deleted ${ids.length} structure${ids.length===1?'':'s'}`);
+}
+
+/* ============================================================
+   THUMBNAIL REGENERATION
+   ============================================================ */
+async function regenAllThumbnails(){
+  let updated = 0;
+  for(const record of state.structures){
+    try{
+      const parsed = parseStructure(record.buffer);
+      const newThumb = renderThumbnail(parsed, 480);
+      record.thumbnail = newThumb;
+      await dbPut(STORE_STRUCTURES, record);
+      updated++;
+    }catch(err){ console.error('Failed to regenerate thumb for', record.name, err); }
+  }
+  refreshGallery();
+}
+
+/* ============================================================
+   VIEWER
+   ============================================================ */
+function openViewer(id, andExport){
+  const record = state.structures.find(s=>s.id===id);
+  if(!record) return;
+  state.openId = id;
+  let parsed;
+  try{ parsed = parseStructure(record.buffer); }
+  catch(err){ toast('Failed to open structure', true); return; }
+  record._parsed = parsed;
+
+  document.getElementById('viewer-overlay').classList.add('active');
+  document.getElementById('viewer-title').textContent = record.name;
+  document.getElementById('viewer-meta').textContent = `${record.size.x}×${record.size.y}×${record.size.z} — ${record.blockCount} blocks`;
+  document.getElementById('viewer-filesize').textContent = `File size: ${formatBytes(record.fileSize)}`;
+  document.getElementById('viewer-unique').textContent = `Unique block types: ${record.uniqueBlockTypes}`;
+  document.getElementById('viewer-imported').textContent = `Imported: ${formatDate(record.importDate)}`;
+
+  const wrap = document.getElementById('viewer-canvas-wrap');
+  if(viewer) viewer.dispose();
+  viewer = new StructureViewer(wrap);
+  viewer.load(parsed);
+  viewer._resize();
+
+  // Reset toggles
+  document.getElementById('t-wireframe').checked = false;
+  document.getElementById('t-grid').checked = true;
+  document.getElementById('t-axes').checked = false;
+  document.getElementById('t-autorotate').checked = false;
+  document.getElementById('t-shadows').checked = true;
+  document.getElementById('t-transparent').checked = false;
+  viewer.setGridVisible(true); viewer.setAxesVisible(false); viewer.setShadows(true);
+
+  // Apply current lighting settings
+  const lightAmbient = document.getElementById('light-ambient');
+  const lightSun = document.getElementById('light-sun');
+  const lightElevation = document.getElementById('light-elevation');
+  const lightExposure = document.getElementById('light-exposure');
+  const lightColor = document.getElementById('light-color');
+  viewer.setAmbientIntensity(parseFloat(lightAmbient.value));
+  viewer.setSunIntensity(parseFloat(lightSun.value));
+  viewer.setSunElevation(parseFloat(lightElevation.value));
+  viewer.setExposure(parseFloat(lightExposure.value));
+  viewer.setLightColor(lightColor.value);
+
+  // Set background
+  const bg = document.getElementById('t-bgcolor').value;
+  const transparent = document.getElementById('t-transparent').checked;
+  viewer.setBackground(parseInt(bg.replace('#','0x')), transparent);
+
+  if(andExport) setTimeout(()=>openExportModal(), 150);
+}
+
+function closeViewer(){
+  document.getElementById('viewer-overlay').classList.remove('active');
+  if(viewer){ viewer.dispose(); viewer=null; }
+  state.openId = null;
+  document.getElementById('material-list-container').innerHTML = '<div class="empty">(no materials)</div>';
+}
+
+/* ============================================================
+   EXPORT
+   ============================================================ */
+let exportRes = {w:1920,h:1080};
+function openExportModal(){
+  document.getElementById('export-modal').classList.add('active');
+  document.getElementById('export-progress').textContent = '';
+}
+function closeExportModal(){ document.getElementById('export-modal').classList.remove('active'); }
+
+async function doExport(){
+  const record = state.structures.find(s=>s.id===state.openId);
+  if(!record || !viewer) return;
+  const transparent = document.getElementById('export-transparent').checked;
+  const withFooter = document.getElementById('export-footer').checked;
+  const progress = document.getElementById('export-progress');
+  progress.textContent = 'Rendering…';
+
+  const prevBg = document.getElementById('t-bgcolor').value;
+  viewer.setBackground(parseInt(prevBg.replace('#','0x')), transparent);
+  await new Promise(r=>setTimeout(r,30));
+  let dataURL = viewer.captureAtResolution(exportRes.w, exportRes.h, transparent);
+  viewer.setBackground(parseInt(prevBg.replace('#','0x')), document.getElementById('t-transparent').checked);
+
+  if(withFooter){
+    const dims = `${record.size.x} × ${record.size.y} × ${record.size.z}`;
+    const dateStr = new Date().toLocaleDateString(undefined,{year:'numeric',month:'long'});
+    dataURL = await addFooter(dataURL, exportRes.w, exportRes.h, [record.name, dims, `Blocks: ${record.blockCount}`, dateStr]);
+  }
+
+  const a = document.createElement('a');
+  a.href = dataURL; a.download = `${record.name}.png`;
+  a.click();
+  progress.textContent = 'Done ✓';
+  setTimeout(()=>{ closeExportModal(); }, 500);
+}
+
+async function exportSelected(){
+  const ids = Array.from(state.selected);
+  if(ids.length === 0) return toast('No structures selected', true);
+  toast(`Exporting ${ids.length} structures…`);
+  const zip = new JSZip();
+  const tempWrap = document.createElement('div');
+  tempWrap.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1024px;height:768px;';
+  document.body.appendChild(tempWrap);
+  const tempViewer = new StructureViewer(tempWrap);
+
+  for(const id of ids){
+    const record = state.structures.find(s=>s.id===id);
+    if(!record) continue;
+    try{
+      const parsed = record._parsed || parseStructure(record.buffer);
+      tempViewer.load(parsed);
+      tempViewer._resize();
+      await new Promise(r=>setTimeout(r,50));
+      let dataURL = tempViewer.captureAtResolution(1920,1080,false);
+      const dims = `${record.size.x} × ${record.size.y} × ${record.size.z}`;
+      const dateStr = new Date().toLocaleDateString(undefined,{year:'numeric',month:'long'});
+      dataURL = await addFooter(dataURL, 1920, 1080, [record.name, dims, `Blocks: ${record.blockCount}`, dateStr]);
+      const base64 = dataURL.split(',')[1];
+      zip.file(`${record.name}.png`, base64, {base64:true});
+    }catch(err){ console.error(err); }
+  }
+  tempViewer.dispose();
+  document.body.removeChild(tempWrap);
+
+  const blob = await zip.generateAsync({type:'blob'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'Selected_Previews.zip'; a.click();
+  URL.revokeObjectURL(url);
+  toast('Selected_Previews.zip downloaded');
+}
+
+/* ============================================================
+   TEXTURE PACK
+   ============================================================ */
+async function loadPackFromFile(file){
+  const label = document.getElementById('texturepack-label');
+  label.textContent = 'Loading…';
+  toast('Loading texture pack…');
+  try{
+    const record = await saveTexturePack(file);
+    state.packs.push(record);
+    populatePackSelect();
+    const count = await loadTexturePackFromBuffer(record.data, record.name);
+    if(count === 0){ toast('No PNG textures found', true); label.textContent = 'Texture (fail)'; return; }
+    label.textContent = `Textures ✓ (${count})`;
+    toast(`Loaded ${count} textures.`);
+    state._activePackId = record.id;
+    populatePackSelect();
+    await regenAllThumbnails();
+    if(state.openId){
+      const rec = state.structures.find(s=>s.id===state.openId);
+      if(rec && viewer){
+        try{
+          const parsed = parseStructure(rec.buffer);
+          viewer.load(parsed);
+          viewer.setWireframe(document.getElementById('t-wireframe').checked);
+          viewer.setGridVisible(document.getElementById('t-grid').checked);
+          viewer.setAxesVisible(document.getElementById('t-axes').checked);
+          viewer.setAutoRotate(document.getElementById('t-autorotate').checked);
+          viewer.setShadows(document.getElementById('t-shadows').checked);
+          const bg = document.getElementById('t-bgcolor').value;
+          viewer.setBackground(parseInt(bg.replace('#','0x')), document.getElementById('t-transparent').checked);
+          toast(`Reloaded with ${count} textures`);
+        }catch(err){ console.error(err); toast('Could not reload', true); }
+      }
+    }
+  }catch(err){
+    console.error(err);
+    toast('Could not load pack', true);
+    document.getElementById('texturepack-label').textContent = 'Texture (error)';
+  }
+}
+
+async function applyPack(packId){
+  const record = state.packs.find(p=>p.id===packId);
+  if(!record) {
+    textureManager.loaded = false;
+    textureManager.raw.clear();
+    textureManager.materialCache.clear();
+    textureManager.missingTextures.clear();
+    document.getElementById('texturepack-label').textContent = 'Texture';
+    state._activePackId = null;
+    populatePackSelect();
+    await regenAllThumbnails();
+    if(state.openId){
+      const rec = state.structures.find(s=>s.id===state.openId);
+      if(rec && viewer){
+        try{
+          const parsed = parseStructure(rec.buffer);
+          viewer.load(parsed);
+          viewer.setWireframe(document.getElementById('t-wireframe').checked);
+          viewer.setGridVisible(document.getElementById('t-grid').checked);
+          viewer.setAxesVisible(document.getElementById('t-axes').checked);
+          viewer.setAutoRotate(document.getElementById('t-autorotate').checked);
+          viewer.setShadows(document.getElementById('t-shadows').checked);
+          const bg = document.getElementById('t-bgcolor').value;
+          viewer.setBackground(parseInt(bg.replace('#','0x')), document.getElementById('t-transparent').checked);
+        }catch(err){}
+      }
+    }
+    toast('Textures cleared');
+    return;
+  }
+  try{
+    const count = await loadTexturePackFromBuffer(record.data, record.name);
+    if(count === 0){ toast('No textures found in pack', true); return; }
+    document.getElementById('texturepack-label').textContent = `Textures ✓ (${count})`;
+    state._activePackId = packId;
+    populatePackSelect();
+    await regenAllThumbnails();
+    if(state.openId){
+      const rec = state.structures.find(s=>s.id===state.openId);
+      if(rec && viewer){
+        try{
+          const parsed = parseStructure(rec.buffer);
+          viewer.load(parsed);
+          viewer.setWireframe(document.getElementById('t-wireframe').checked);
+          viewer.setGridVisible(document.getElementById('t-grid').checked);
+          viewer.setAxesVisible(document.getElementById('t-axes').checked);
+          viewer.setAutoRotate(document.getElementById('t-autorotate').checked);
+          viewer.setShadows(document.getElementById('t-shadows').checked);
+          const bg = document.getElementById('t-bgcolor').value;
+          viewer.setBackground(parseInt(bg.replace('#','0x')), document.getElementById('t-transparent').checked);
+          toast(`Applied pack (${count} textures)`);
+        }catch(err){ console.error(err); toast('Reload failed', true); }
+      }
+    }
+  }catch(err){
+    console.error(err);
+    toast('Could not apply pack', true);
+  }
+}
+
+// Start
+init();
+
+})();
+</script>
+</body>
+</html>
